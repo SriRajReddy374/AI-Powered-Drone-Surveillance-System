@@ -1,0 +1,70 @@
+# Virtual Environment
+.venv/
+venv/
+ENV/
+env/
+
+# Python caching & build
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+.cfg
+
+# IDEs & OS Files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Heavy weights files (.pt)
+*.pt
+drone_surveillance/yolo*.pt
+models/
+
+# Database files
+*.db
+drone_surveillance/logs/*.db
+logs/
+
+# Video output, dataset files & user uploads
+*.mp4
+*.avi
+*.mkv
+*.mov
+*.wmv
+*.flv
+*.webm
+!frontend/public/demo_surveillance.mp4
+drone_surveillance/data/
+drone_surveillance/output/
+output/
+data/
+
+# Archives
+*.zip
+*.tar
+*.gz
+*.rar
+drone_surveillance_project.zip
+
+# Frontend build & dependencies
+frontend/node_modules/
+frontend/dist/
+node_modules/
+dist/
