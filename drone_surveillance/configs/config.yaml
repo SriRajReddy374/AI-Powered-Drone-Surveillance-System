@@ -1,0 +1,129 @@
+# ════════════════════════════════════════════════════════════
+#  drone_surveillance/configs/config.yaml
+#  Central configuration — aligned with Research Paper
+# ════════════════════════════════════════════════════════════
+
+# ─── DETECTION ───────────────────────────────────────────────
+detection:
+  model: "yolo11n.pt"           # Upgraded to YOLOv11n for better high-speed accuracy
+  confidence: 0.20              # Increased to 0.20 to reduce false positives and flickering
+  iou: 0.45                     # NMS IoU threshold
+  img_size: 640                 # Optimized for drone view (reduced to 640 for speed)
+  # Paper's 12 Specific Classes
+  target_classes: [
+    "authorized personnel", "unauthorized intruder", "suspicious vehicle", 
+    "perimeter breach", "unattended baggage", "animal", "fence damage", 
+    "weapon carrier", "group movement", "stationary vehicle", 
+    "hostile drone", "climbing person"
+  ]
+  filter_mode: "both"           # options: "human", "vehicle", "both"
+  human_classes: ["authorized personnel", "unauthorized intruder", "climbing person", "weapon carrier"]
+  vehicle_classes: ["suspicious vehicle", "stationary vehicle", "hostile drone"]
+
+# ─── POSE & ACTIONS ──────────────────────────────────────────
+pose:
+  model: "yolo11n-pose.pt"      # Upgraded to YOLOv11n-pose for improved tracking stability
+  action_window_size: 16        # Frames to analyze for action recognition (per paper)
+  threat_postures: [
+    "weapon-carrying", "missile-carrying", "crouching", "fence-climbing",
+    "aggressive arm motion", "running toward boundary", "loitering", 
+    "coordinated group approach"
+  ]
+
+# ─── TRACKING ────────────────────────────────────────────────
+tracking:
+  max_age: 50                   # Remember objects longer during drone movement
+  n_init: 2                     # Confirm tracks faster for high-speed views
+  max_cosine_distance: 0.4      # Re-ID similarity threshold
+  nn_budget: 100                # Max stored feature vectors
+  high_conf_thresh: 0.6         # Paper's two-pass association logic
+  low_conf_thresh: 0.10         # Increased to 0.10 to reduce tracking noise
+  reid_timeout: 45              # T_max from paper (frames)
+
+# ─── NAVIGATION (SIMULATED) ──────────────────────────────────
+navigation:
+  patrol_mode: "autonomous"     # GPS-based autonomous flight control
+  update_rate_hz: 10
+  pid:
+    kp: 0.5
+    ki: 0.1
+    kd: 0.05
+  safety:
+    min_battery: 0.25           # Auto-return at 25%
+    link_loss_timeout: 30       # Auto-return after 30s link loss
+
+# ─── CLASSIFICATION ──────────────────────────────────────────
+classification:
+  model_path: "models/classifier.pth"
+  classes:
+    0: Authorized
+    1: Unauthorized
+    2: Suspicious
+  confidence_threshold: 0.6
+
+# ─── THREAT ZONES ────────────────────────────────────────────
+zones:
+  # Define restricted zones as pixel rectangles [x1, y1, x2, y2]
+  restricted:
+    - [0.0, 0.0, 1.0, 1.0]     # Whole frame = restricted (demo mode)
+  perimeter_buffer: 0.05        # 5% margin = "approaching boundary"
+
+# ─── ALERTS ──────────────────────────────────────────────────
+alerts:
+  cooldown_seconds: 10          # Min time between alerts for same track
+  threat_levels:
+    CRITICAL:                   # Immediate response (Weapon/Missile)
+      classes: [Unauthorized]
+      actions: ["weapon-carrying", "missile-carrying"]
+      min_confidence: 0.75
+    HIGH:                       # Alert within 5s
+      classes: [Suspicious]
+      actions: ["fence-climbing", "running toward boundary"]
+      min_confidence: 0.60
+    MEDIUM:                     # Log and monitor
+      classes: [Authorized]
+      min_confidence: 0.50
+
+  # Email (fill in to enable)
+  email:
+    enabled: false
+    smtp_host: "smtp.gmail.com"
+    smtp_port: 587
+    sender: "your_email@gmail.com"
+    password: "your_app_password"
+    recipient: "alert_recipient@gmail.com"
+
+  # SMS via Twilio (fill in to enable)
+  sms:
+    enabled: false
+    account_sid: "YOUR_TWILIO_SID"
+    auth_token: "YOUR_TWILIO_TOKEN"
+    from_number: "+1XXXXXXXXXX"
+    to_number: "+91XXXXXXXXXX"
+
+# ─── DATABASE ────────────────────────────────────────────────
+database:
+  url: "sqlite+aiosqlite:///logs/events.db"
+  echo: false
+
+# ─── VIDEO / OUTPUT ──────────────────────────────────────────
+video:
+  source: "data/drone_test_video.mp4"
+  display: true                 
+  save_output: true
+  output_path: "output/surveillance_output.mp4"
+  fps_cap: 30
+
+# ─── REPORTING ───────────────────────────────────────────────
+reporting:
+  output_dir: "output/reports"
+  auto_generate: true           # Generate PDF at end of session
+  min_events_for_report: 1
+  include_trajectories: true    # NEW: Paper requirement
+  include_postures: true        # NEW: Paper requirement
+
+# ─── BACKEND ─────────────────────────────────────────────────
+backend:
+  host: "0.0.0.0"
+  port: 8000
+  cors_origins: ["http://localhost:3000"]

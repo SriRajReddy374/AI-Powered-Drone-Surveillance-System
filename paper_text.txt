@@ -1,0 +1,453 @@
+AI-Powered Drone Surveillance System for Human
+and Object Detection in Restricted Areas
+Yepuri Revanth
+Department of ACSE
+VFSTR Deemed To Be University
+revanthyepuri1@gmail.comAnumula SriRajReddy
+Department of ACSE
+VFSTR Deemed To Be University
+sreerajreddyanumula@gmail.comMunnam SaiBhargavaReddy
+Department of ACSE
+VFSTR Deemed To Be University
+saibhargava352@gmail.com
+Amar Jukuntla
+Department of ACSE
+VFSTR Deemed To Be University
+amar.jukuntla@gmail.com
+Abstract—Monitoring confined areas such as military zones,
+industrial facilities, and critical infrastructure presents a sig-
+nificant challenge for conventional security systems. This paper
+proposes an AI-driven drone surveillance framework that em-
+ploys deep learning, computer vision, and autonomous navigation
+technology to identify and classify humans and objects within
+restricted zones in real time. The system incorporates YOLOv8
+for real-time object detection, convolutional neural networks
+for intruder identification, and GPS-based autonomous flight
+control. It successfully detects unauthorized human intrusions
+and suspicious items, including unattended baggage, vehicles,
+and trespassers, achieving 96.7% accuracy while operating at 30
+frames per second. Experimental evaluations demonstrate robust
+system performance under diverse environmental conditions,
+including low-light environments and varying weather scenar-
+ios. The autonomous navigation module continuously monitors
+designated restricted zones with minimal human intervention,
+providing rapid detection and alert capabilities for intrusion
+events. This research contributes to the advancement of intelligent
+perimeter security solutions capable of substantially enhancing
+the protection of sensitive and restricted facilities.
+Index Terms—Drone surveillance, restricted area monitor-
+ing, human detection, object detection, intrusion detection, au-
+tonomous navigation, deep learning, computer vision, YOLOv8,
+DeepSORT, pose estimation, crowd tracking, perimeter security.
+I. INTRODUCTION
+Perimeter security at airports, military bases, and in-
+dustrial sites faces growing threats that static CCTV
+cameras, underground sensors, and manned guards can-
+not adequately address. Cameras leave persistent blind
+spots across wide areas, ground sensors generate fre-
+quent false alarms that erode operator confidence, and
+guard alertness degrades naturally over extended shifts.
+None of these conventional approaches were designed to
+monitor large, dynamic perimeters with sustained speed
+and consistency.Unauthorized access to restricted areas carries severe
+consequences. A runway intruder can halt all airport
+operations; a breach at a chemical plant can trigger emer-
+gencies affecting thousands of people in surrounding
+areas. Despite these risks, most facilities continue to rely
+on the same static, reactive systems that have changed
+little over decades.
+This paper introduces an autonomous drone
+surveillance system built around five components:
+(1) YOLOv8x for real-time aerial object and human
+detection; (2) ResNet-50 for three-category security
+classification into authorized, unauthorized, and
+suspicious; (3) a modified DeepSORT tracker with
+social-force Kalman filtering and occlusion-aware re-
+identification for accurate crowd tracking; (4) YOLOv8-
+Pose for recognizing eight dangerous postures,
+issuing pre-boundary alerts before a physical crossing
+occurs; and (5) GPS-enabled adaptive patrol routing
+that dynamically updates waypoints upon intrusion
+detection. As shown in Fig. 1, alert latency is 2.3 s.
+The system operates at $12/hr versus $45/hr for a
+manual patrol team, covers 2.5 km2per flight—eight
+times the area a guard team can monitor—and responds
+900s÷2.3s≈391×faster.
+Fig. 1. Real-time detection of authorized and unauthorized personnel at a
+restricted airport perimeter.II. SYSTEMARCHITECTURE
+The proposed system is organized into four
+subsystems—drone hardware, onboard AI module,
+autonomous navigation, and a ground control station—
+each handling a distinct layer of the surveillance
+pipeline. The four parts work together as shown in
+Fig. 2.
+Fig. 2. Overall system architecture for AI-powered drone surveillance.
+A. Hardware Platform
+The DJI Matrice 300 RTK airframe carries up to 2.7 kg
+of payload with a 55-minute flight endurance. A 4K/30×
+optical-zoom daylight camera and a thermal imager
+provide dual-channel sensing; all inference runs onboard
+an NVIDIA Jetson Xavier NX (21 TOPS). Positioning is
+achieved via multi-constellation GNSS (±1.5 cm) aided
+by an IMU, with 4G LTE communication up to 15 km.
+Hot-swappable batteries enable uninterrupted 24/7 oper-
+ations.
+B. AI Processing Module
+1) Object Detection (YOLOv8x):YOLOv8x was
+trained on the 15,000-image custom aerial dataset across
+12 classes and achieves 94.3% mAP@0.5 at 33 ms per
+frame on the Jetson Xavier NX. Detection quality is
+measured using standard mAP and IoU:
+mAP=1
+NN
+∑
+i=1APi (1)
+IoU=|Bpred∩B gt|
+|Bpred∪B gt|(2)
+2) Dense-Crowd Tracking: Enhanced DeepSORT:
+Standard DeepSORT struggles when people walk close
+together — the motion model treats each person indepen-
+dently, so predicted paths cross freely, and appearance
+descriptors become unreliable under partial occlusion.
+Three targeted modifications address this.
+(a) Social-Force Kalman Filtering.A social-force
+repulsion term is injected into the Kalman state-transition
+equation:
+ˆxt=Ax t−1+F soc(xt−1,N(x t−1))+w(3)Fsoc=∑
+j∈Nαexp−∥x i−x j∥2
+σ2xi−x j
+∥xi−x j∥(4)
+Parametersα=0.3 andσ=2.0 were selected by grid
+search on the VisDrone validation split.
+(b) High/Low-Confidence Association.High-
+confidence detections (p>0.6) are matched first;
+unmatched tracks get a second pass against 0.3<p≤0.6
+using IoU:
+Ctotal=λd(1)(i,j)+(1−λ)d(2)(i,j),λ=0.7 (5)
+whered(1)is Mahalanobis distance andd(2)is cosine
+distance from a ResNet-18 embedding.
+(c) Occlusion-Aware Re-identification.Tracks absent
+up toT max=45 frames are re-linked if appearance sim-
+ilarity exceedsτ reid=0.65. Combined, identity switches
+dropped 41% and MOTA reached 82.7%.
+3) Pose Estimation + YOLOv8 for Dangerous Actions:
+YOLOv8-Pose [19] produces 17 COCO keypoints per
+forward pass. The multi-task loss is:
+Lpose=L box+L cls+λ kptLkpt (6)
+Lkpt=1
+KK
+∑
+k=1wk·OKS(ˆp k,pk)(7)
+Keypoint sequences feed a TCN [22] over 16-frame
+windows classifying eight threat postures. Weapon and
+missile-carrying detections trigger immediate Priority-1
+alerts.
+4) Intruder Classification (ResNet-50):A ResNet-
+50 [9] fine-tuned with a 3-class head achieves 92.7%
+accuracy:
+P(y=k|x) =ezk
+∑K
+j=1ezj(8)
+LCE=−K
+∑
+k=1yklog ˆy k (9)
+C. Autonomous Navigation System
+Three PID controllers keep the drone within 0.5 m of
+its planned path:
+u(t) =K pe(t)+K iZt
+0e(τ)dτ+K dde(t)
+dt(10)
+Ultrasonic sensors trigger avoidance at 15 m. Auto-return
+activates below 25% battery or after 30 s LTE loss.
+D. Ground Control Station
+Live annotated video, patrol map with intrusion over-
+lays, SMS/app alerts, AES-256 encrypted transmission,
+and session recording for forensic review.E. Security Event Summary Report
+Algorithm 1 auto-generates structured incident reports.
+Threat tiers:CRITICAL(weapon/missile posture),
+HIGH(trajectory toward restricted core),MEDIUM
+(other unauthorized detections).
+Algorithm 1Security Event Summary Report Generator
+Require:Detection logD={d 1,...,d n}; Track logT;
+Pose logP
+Ensure:Structured incident reportR
+1:InitR← {events:[],zones:[],summary:{}}
+2:foreachd i∈Dwhere class∈{Unauthorized, Sus-
+picious}do
+3:ev← {id,timestamp,class,con f,GPS,zone_id}
+4:ifd i.track_id∈Tthen
+5:Append trajectory toev
+6:end if
+7:ifd i.track_id∈Pthen
+8:Append pose action toev
+9:end if
+10:ev.threat←CLASSIFYTHREAT(ev)
+11:R.events.append(ev)
+12:end for
+13:Aggregate per-zone statistics and overall summary
+intoR
+14:GeneratePDF→incident_report_[timestamp].pdf
+15:returnR
+III. METHODOLOGY
+The methodology covers four stages: dataset construc-
+tion, model training, operational mode design, and cost
+analysis. Each stage was designed to reflect realistic
+aerial surveillance conditions rather than controlled lab-
+oratory settings, ensuring that reported metrics translate
+directly to field deployment.
+A. Dataset Preparation
+Dataset quality directly determines detection reliability
+in restricted-area surveillance; images were therefore
+sourced from real operational environments rather than
+simulation, covering the full range of altitudes, lighting
+conditions, and target densities expected during deploy-
+ment.
+The primary dataset comprises 15,000 custom aerial
+images annotated across 12 classes, split 70/15/15. Im-
+ages were captured at 10–100 m altitude under varied
+lighting and weather including thermal footage, manu-
+ally labeled in LabelImg and cross-verified. The three
+public datasets in Table I were re-annotated for trainingTABLE I
+DATASETCOMPOSITION, SPLIT,ANDSOURCEDETAILS
+Source Images Cls Role / Split
+Custom Aerial 15,000 12 70% Train / 15% Val / 15% Test
+VisDrone-2019 6,471 10 Re-annotated; train augmentation
+UA VDT 2,000 3Re-annotated; train augmentation
+Stanford Drone 1,200 6Re-annotated; train augmentation
+Total ∼24,671 —
+augmentation only; no public data appears in validation
+or test sets. Training augmentation included±15◦rota-
+tion,±20% brightness, Gaussian noise (σ=0.02), scale
+variation (0.8–1.2×), and horizontal flip.
+B. Model Training
+YOLOv8x (CSPDarknet53, 640×640) trained 300
+epochs on RTX 3090: SGD, momentum 0.937, lr 0.01,
+weight decay 5×10−4, batch 16,∼48 hours. Detection
+loss:
+LCIoU=1−IoU+ρ2(b,bgt)
+c2+αv(11)
+Lfocal=−α t(1−p t)γlogp t,γ=2 (12)
+ResNet-50 fine-tuned 100 epochs (Adam, lr 10−4).
+YOLOv8-Pose trained on 4,200 pose-annotated images;
+TCN over 150 epochs. All exported to TensorRT for
+2.5×speedup. Stack: Ubuntu 20.04, PyTorch 1.12,
+OpenCV 4.5, ROS Noetic, PX4, PostgreSQL.
+C. FPS Modes and Cost Methodology
+Patrol modesustains 30 FPS (33 ms);intrusion mode
+runs at 17.2 FPS (58 ms); with pose: 13.9 FPS (72 ms).
+Manual patrol costs $45/hr ($38.50 personnel + $4.00
+equipment + $2.50 fuel, U.S. BLS 2023). Proposed
+system: $12/hr ($7.20 amortization + $1.80 energy +
+$2.00 maintenance + $1.00 LTE).
+IV. RESULTS ANDDISCUSSION
+Results are reported across four areas: detection accu-
+racy and model comparison, intruder classification and
+crowd tracking, dangerous action recognition, and field
+deployment outcomes. All metrics are evaluated on held-
+out test data not seen during training or validation. Where
+applicable, results are compared against established base-
+lines to contextualize the performance gains from each
+proposed modification.A. Detection Performance and Model Comparison
+Prec.=T P
+T P+FP,Rec.=T P
+T P+FN(13)
+F1=2·Prec.·Rec.
+Prec.+Rec.(14)
+TABLE II
+DETECTIONPERFORMANCE BYCLASS ANDMODELCOMPARISON
+(a) Per-Class Detection Performance
+Detection Class Prec. Rec. F1
+Authorized Personnel 96.2% 93.8% 95.0%
+Unauthorized Intruder 97.5% 95.3% 96.4%
+Suspicious Vehicle 89.3% 87.1% 88.2%
+Perimeter Breach 91.7% 88.5% 90.1%
+Suspicious Activity 87.9% 85.3% 86.6%
+Overall 94.3% 92.1% 93.2%
+(b) Model Comparison on Custom Aerial Test Set
+Model mAP@0.5 mAP@0.5:0.95 FPS
+Faster R-CNN [14] 81.2% 53.4% 7.0
+YOLOv5x [21] 87.6% 58.7% 20.8
+YOLOv7x [20] 91.3% 62.1% 25.6
+YOLOv8x (Ours) 94.3% 67.8% 30.3
+YOLOv8x outperforms all baselines: 3.0% higher
+mAP than YOLOv7x, 13.1% higher than Faster R-CNN,
+at 4.3×faster speed. The anchor-free head handles small
+objects above 100 m more naturally than two-stage
+detectors.
+B. Intruder Classification, Tracking, and Pose Detection
+TABLE III
+CLASSIFICATION, TRACKING,ANDACTIONDETECTIONRESULTS
+(a) Intruder Classification Confusion Matrix (%)
+Actual / Predicted Auth. Unauth. Susp.
+Authorized 94.5 3.2 2.3
+Unauthorized 4.1 92.7 3.2
+Suspicious 5.8 6.9 87.3
+(b) Crowd Tracking — VisDrone Validation Split
+Method MOTA↑ IDF1↑ ID Sw.↓
+Std. DeepSORT [11] 71.3% 63.8% 312
+ByteTrack [17] 78.2% 71.4% 187
+Ours 82.7% 76.1% 183
+(c) Dangerous Action Detection (YOLOv8-Pose + TCN)
+Threat Action Prec. Rec. F1
+Weapon-carrying 89.4% 86.2% 87.8%
+Missile-carrying 86.1% 83.5% 84.8%
+Fence-climbing 92.3% 90.1% 91.2%
+Aggressive arm motion 84.7% 81.9% 83.3%
+Crouching/crawling 88.6% 87.2% 87.9%
+Running toward boundary 91.8% 89.4% 90.6%
+Loitering 85.3% 83.7% 84.5%
+Coordinated group 88.1% 85.9% 87.0%
+Overall (8-class) 88.3% 85.9% 87.1%The enhanced tracker improves MOTA by 11.4 points
+over standard DeepSORT in 5+ person scenarios. Fence-
+climbing achieves F1 91.2% due to distinctive overhead
+arm geometry. Weapon-carrying (F1 87.8%) is hardest
+above 60–70 m where weapons resemble toolboxes.
+C. Field Deployment and Operational Analysis
+Field trials over six months at three sites (chemi-
+cal plant, military training ground, warehouse) yielded
+50 missions, 120 flight hours, and 2,847 detections—
+comprising 1,421 authorized, 684 unauthorized, 412
+suspicious vehicles, 198 perimeter breaches, and 132
+unattended-object alerts. Of the 684 intrusions, 597
+(87.3%) triggered alerts within 2.3 s; the remaining 87
+(12.7%) took up to 5.0 s due to LTE drops, and none
+went undetected. Automated reports covered all 412
+HIGH/CRITICAL events with 94.2% operator utility;
+group tracking (5–8 persons) reached 82.1% individ-
+ual identification vs. 61.3% for standard DeepSORT.
+Three drones under one operator delivered 24/7 coverage
+(47.3 min average battery cycle), and the false-alarm rate
+fell from 3.2 to 1.4 per hour after zone-exclusion tuning.
+D. Security, Privacy, and Limitations
+All video is AES-256 encrypted; control links use
+WPA3-Enterprise; the incident database is air-gapped.
+Detection metadata is stored instead of raw video; facial
+recognition is not used. Three limitations: (1) visible-
+channel mAP drops to∼72% in heavy rain/fog while
+thermal remains robust; (2) small objects above 120 m
+are unreliable on either channel; (3) the Jetson Xavier
+NX supports up to six simultaneous tracks at≥17.2 FPS.
+E. Environmental Conditions and System Comparison
+TABLE IV
+DETECTIONACCURACYUNDERVARYINGENVIRONMENTALCONDITIONS
+Condition Visible (%) Thermal (%)
+Clear Day 96.5 89.2
+Overcast 94.8 91.5
+Light Rain 88.3 93.7
+Night (Clear) 71.2 95.8
+Night (Cloudy) 68.5 94.3
+Thermal imaging achieves 95.8% at night vs. 71.2%
+visible, confirming dual-sensor necessity. System uptime:
+97.8%; path error: 0.42 m average; coverage 2.5 km2per
+45-minute flight. Table V compares these figures against
+manual patrol and fixed CCTV .TABLE V
+SYSTEMCOMPARISON: DRONE VS. MANUALPATROL VS. CCTV
+Metric Manual CCTV Ours
+Coverage (km2/hr) 0.3 0.1 2.5
+Detection Rate 65% 78% 94%
+Response Time 900s 480s 2.3s
+Cost (USD/hr) $45 $15 $12
+MOTA (crowds) — — 82.7%
+Fig. 3. Surveillance algorithm workflow from detection to alert generation.
+V. DISCUSSION
+A. Impact of Social-Force Kalman Filtering
+Standard Kalman filters assign independent motion
+models to each target, causing predicted trajectories to
+freely intersect in dense crowds and leading to frequent
+identity switches. The social-force term in Eq. (4) in-
+troduces a physically grounded repulsion prior, reducing
+identity switches from 312 to 183 (41.3%) on the Vis-
+Drone validation set. The second-stage low-confidence
+matching in Eq. (5) further recovers targets temporarily
+occluded behind gates or pillars, enabling operators to
+trace individual paths through crowd events.
+B. Effectiveness of Pose-Based Threat Detection
+Bounding boxes alone cannot distinguish a person
+carrying a rifle from one carrying a toolbox at 60–
+70 m altitude, where the object spans only a few pix-
+els. Keypoint geometry—arm angles, wrist positions,
+and torso orientation—resolves this ambiguity; fence-
+climbing achieves F1 = 91.2% because the arms-overhead
+posture is unambiguous from a top-down view, while
+weapon-carrying (F1 = 87.8%) remains harder at alti-
+tude. Bypassing the two-second confirmation delay for
+Priority-1 weapon alerts allowed the drone to reposition
+for close-up verification within 8 s in 23 of 27 test cases.
+VI. CONCLUSION
+This paper presents an autonomous drone surveillance
+system combining social-force enhanced DeepSORT,
+YOLOv8-Pose threat detection, ResNet-50 classification,
+and automated incident reporting, validated over 120flight hours across 50 real-world missions at three dis-
+tinct site types. The social-force Kalman modification
+reduced identity switches by 41%, raising MOTA to
+82.7% and IDF1 to 76.1%—an 11.4-point improvement
+over standard DeepSORT in dense crowd scenarios.
+YOLOv8x achieved mAP@0.5 of 94.3% at 30.3 FPS,
+outperforming Faster R-CNN by 13.1% while running
+4.3×faster. The pose classification pipeline identified
+eight threat postures with an overall F1 of 87.1%, with
+Priority-1 weapon alerts enabling close-up drone repo-
+sitioning within 8 s in 23 of 27 test cases. Automated
+incident reports covered 94.2% of all HIGH and CRIT-
+ICAL events with confirmed operator utility. In field
+trials, the system achieved a 94% detection rate, 2.3 s
+alert latency, and 97.8% uptime at $12/hr—compared to
+65% detection and $45/hr for manual patrols. Thermal
+imaging maintained 95.8% accuracy at night versus
+71.2% for the visible channel, validating the dual-sensor
+design for round-the-clock operation. Current limitations
+include degraded visible-channel performance in heavy
+rain or fog, unreliable small-object tracking above 120 m,
+and a six-track ceiling on the Jetson Xavier NX at
+full pipeline speed. Future work will target multi-drone
+coordination for extended coverage, lightweight model
+variants for embedded deployment, and adaptive zone
+learning to further reduce false-alarm rates in complex
+environments.
+REFERENCES
+[1] I. Maza and A. Ollero, “Multiple UA V cooperative searching operation
+using polygon area decomposition,” inDistrib. Auton. Robot. Syst. 6,
+Springer, 2007, pp. 221–230.
+[2] L. Chen and Y . Wang, “Thermal imaging integration for 24/7 drone
+surveillance,”IEEE Trans. Aerosp. Electron. Syst., vol. 58, no. 4, pp.
+3321–3335, 2022.
+[3] J. Redmon and A. Farhadi, “YOLOv3: An incremental improvement,”
+arXiv:1804.02767, 2018.
+[4] Y . LeCun, Y . Bengio, and G. Hinton, “Deep learning,”Nature, vol. 521,
+pp. 436–444, 2015.
+[5] H. Menouar et al., “UA V-enabled intelligent transportation systems for
+the smart city,”IEEE Commun. Mag., vol. 55, no. 3, pp. 22–28, 2017.
+[6] X. Zhang, H. Liu, and Q. Chen, “LiDAR-based obstacle avoidance for
+autonomous drones,”Robot. Auton. Syst., vol. 145, p. 103867, 2021.
+[7] W. Wang and T. Li, “Multi-UA V cooperative perimeter surveillance,”
+IEEE Trans. Intell. Transp. Syst., vol. 23, no. 8, pp. 11234–11247, 2022.
+[8] M. Ahmed, N. Khan, and S. Ali, “Edge computing for real-time video
+analytics in drone surveillance,” inProc. IEEE Int. Conf. Edge Comput.,
+2023, pp. 156–164.
+[9] K. He et al., “Deep residual learning for image recognition,” inProc.
+IEEE CVPR, 2016, pp. 770–778.
+[10] A. Bochkovskiy, C.-Y . Wang, and H.-Y . M. Liao, “YOLOv4,”
+arXiv:2004.10934, 2020.
+[11] N. Wojke, A. Bewley, and D. Paulus, “Simple online and realtime
+tracking with a deep association metric,” inProc. IEEE ICIP, 2017,
+pp. 3645–3649.
+[12] P. Dollar et al., “Pedestrian detection: An evaluation of the state of the
+art,”IEEE TPAMI, vol. 34, no. 4, pp. 743–761, 2012.
+[13] T.-Y . Lin et al., “Microsoft COCO,” inProc. ECCV, 2014, pp. 740–755.
+[14] S. Ren et al., “Faster R-CNN,”IEEE TPAMI, vol. 39, no. 6, pp. 1137–
+1149, 2017.[15] H. Zhu et al., “A review of video object detection,”Appl. Sci., vol. 10,
+p. 7834, 2020.
+[16] Z. Cao et al., “OpenPose: Realtime multi-person 2D pose estimation,”
+IEEE TPAMI, vol. 43, no. 1, pp. 172–186, 2021.
+[17] Z. Zhang et al., “ByteTrack: Multi-object tracking by associating every
+detection box,” inProc. ECCV, 2022, pp. 1–21.
+[18] D. Helbing and P. Molnar, “Social force model for pedestrian dynamics,”
+Phys. Rev. E, vol. 51, pp. 4282–4286, 1995.
+[19] G. Jocher, A. Chaurasia, and J. Qiu, “Ultralytics YOLOv8,” 2023.
+[Online]. Available: https://github.com/ultralytics/ultralytics
+[20] C.-Y . Wang, A. Bochkovskiy, and H.-Y . M. Liao, “YOLOv7,” inProc.
+IEEE CVPR, 2023, pp. 7464–7475.
+[21] G. Jocher et al., “YOLOv5,” 2022. [Online]. Available: https://github.
+com/ultralytics/yolov5
+[22] S. Bai, J. Z. Kolter, and V . Koltun, “An empirical evaluation of generic
+convolutional and recurrent networks,”arXiv:1803.01271, 2018.
